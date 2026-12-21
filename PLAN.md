@@ -30,18 +30,21 @@ Ablauf: App → Worker → Quelle. Für die eigenen Verläufe liest die App `dat
 | Bereich | Quelle | Was sie liefert | Einschränkung |
 |---|---|---|---|
 | Produkte | Geizhals (inoffiziell) | Suche, Angebote aller Händler inkl. Amazon, Preisverlauf bis 5 Jahre | keine offizielle Schnittstelle, Layoutänderungen möglich |
+| Gebraucht + Neu | eBay Browse API (offiziell) | Sofort-Kaufen-Angebote mit Zustand, Preis, Versand | kostenloser Entwicklerzugang, kein Verlauf je Angebot (nur eigene Aufzeichnung) |
 | Amazon | Keepa API | Amazon- und Drittanbieter-Preisverlauf | kostenpflichtiger Schlüssel |
 | Beliebige Shops | Produktseite (schema.org-Preis) | aktueller Preis | manche Shops blockieren, Verlauf nur durch eigene Aufzeichnung |
 | Flüge | Travelpayouts / Aviasales Data API | günstigste Preise je Strecke und Tag, Flugnummern | kostenloser Token, Preise aus Suchen der letzten Tage (kein Live-Preis) |
 | Autos | AutoScout24 (inoffiziell) | Inserate mit Preis, km, Erstzulassung; Gebraucht und Neu getrennt | keine offizielle Schnittstelle |
 | Eigene Daten | GitHub Action | tägliche Werte für alle beobachteten Einträge | Verlauf beginnt mit dem Tag der Aufnahme |
 
-Bewusst nicht eingebunden: mobile.de (blockiert automatische Abfragen, offizielle API nur für Händler), idealo (keine Schnittstelle), Google Flights (keine Schnittstelle).
+Bewusst nicht eingebunden: mobile.de und Kleinanzeigen (sperren automatische Abfragen, keine offene Schnittstelle), idealo und billiger.de (keine Schnittstelle), Google Flights (keine Schnittstelle). Grundsatz: neue Quellen nur über offizielle Schnittstellen oder Seiten, die automatische Abfragen nicht sperren.
 
 ## 4. Funktionen
 
 ### 4.1 Produkte
-- Suche über Geizhals, Amazon (Keepa) oder einen Shop-Link
+- Mehrquellen-Suche mit Schaltern: Geizhals, Amazon (Keepa), eBay – einzeln an- und abwählbar; Zustand Neu / Gebraucht / Beides
+- Ergebnisse nach Quelle gruppiert, günstigstes Angebot über alle Quellen hervorgehoben; nicht eingerichtete Quellen ausgegraut
+- Alternativ: Shop-Link einfügen
 - Variantengruppen (z. B. „GIGABYTE RTX 5080“) aufklappbar
 - Produktansicht: aktueller Bestpreis, Händlerliste mit Links, Preisverlauf mit Zeiträumen 30 T / 3 M / 6 M / 1 J / Alles
 - Statistik: Tiefst-, Höchst- und Durchschnittspreis mit Datum, Veränderung im Zeitraum, Einordnung („Tiefstpreis“, „über Durchschnitt“ …)
@@ -91,6 +94,7 @@ Bewusst nicht eingebunden: mobile.de (blockiert automatische Abfragen, offiziell
 - [ ] Cloudflare-Konto, Worker `preistracker` anlegen, `worker.js` einfügen
 - [ ] Worker-Variablen: `ALLOWED_ORIGIN`, `GH_REPO`; Secrets: `TRAVELPAYOUTS_TOKEN`, `APP_KEY`, `GH_TOKEN`, optional `KEEPA_KEY`
 - [ ] Travelpayouts-Konto anlegen und Token holen
+- [ ] Optional: eBay-Entwicklerkonto, Production-Keyset → `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` im Worker
 - [ ] GitHub Fine-grained Token (nur dieses Repo, Contents: Read and write)
 - [ ] Repo-Secrets für Actions: `TRAVELPAYOUTS_TOKEN`, optional `KEEPA_KEY`; Repo-Variable `WORKER_URL`
 - [ ] App öffnen, unter ⚙︎ Worker-Adresse und App-Schlüssel eintragen, Status prüfen
@@ -107,7 +111,6 @@ Bewusst nicht eingebunden: mobile.de (blockiert automatische Abfragen, offiziell
 ### Phase 4 – Ausbau (Zukunftsperspektiven)
 - Push-Benachrichtigungen ohne GitHub (z. B. ntfy oder Telegram-Bot über den Worker)
 - Merkliste geräteübergreifend synchronisieren (Cloudflare KV statt nur localStorage)
-- Gebrauchte Produkte: eBay-Angebote (offizielle Browse-API) und Kleinanzeigen
 - Autos: Preis-Bewertung je Inserat (Abweichung vom Median nach km und Baujahr), Alarm bei neuen günstigen Inseraten
 - Flüge: mehrere Abflughäfen gleichzeitig (FRA/HHN/MUC), Wochenend-Suche, Preisprognose aus eigenem Verlauf
 - Produkte: Prognose („jetzt kaufen oder warten?“) aus dem Verlauf, wie bei der RTX-5080-Frage

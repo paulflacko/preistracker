@@ -113,3 +113,8 @@ label.field input { width: 100%; min-width: 0; }
 .btn.small { padding: 4px 8px; font-size: 12px; }
 .tabs { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
 select { font: inherit; }
+.chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 14px; }
+.chip.on { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+.chip:disabled { opacity: .45; cursor: not-allowed; }
+.tag.used { background: #fef3c7; color: #92400e; }
+@media (prefers-color-scheme: dark) { .tag.used { background: #78350f; color: #fde68a; } }

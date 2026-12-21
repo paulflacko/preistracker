@@ -85,7 +85,11 @@ async function api(path, params = {}, opts = {}) {
 }
 
 let capsPromise = null;
-const getCaps = () => (capsPromise ??= api('/').catch((e) => ({ ok: false, error: e.message })));
+const getCaps = () =>
+  (capsPromise ??= api('/').catch((e) => {
+    capsPromise = null; // Fehler nicht merken, beim nächsten Mal neu versuchen
+    return { ok: false, error: e.message };
+  }));
 
 async function ownHistory(key) {
   if (!C.REPO) return [];
@@ -124,49 +128,91 @@ function route() {
 window.addEventListener('hashchange', route);
 
 // ---------- Suche ----------
-const SOURCES = [
-  ['geizhals', 'Geizhals'],
-  ['amazon', 'Amazon'],
-  ['shop', 'Shop-Link'],
+const PRODUCT_SOURCES = [
+  ['geizhals', 'Geizhals', 'hunderte Shops inkl. Amazon, MediaMarkt, Alternate · Verlauf bis 5 Jahre', null],
+  ['amazon', 'Amazon (Keepa)', 'Amazon-Preisverlauf · eigener Keepa-Schlüssel', 'keepa'],
+  ['ebay', 'eBay', 'Sofort-Kaufen-Angebote, neu und gebraucht · offizielle eBay-API', 'ebay'],
 ];
+const CONDS = [
+  ['new', 'Neu'],
+  ['used', 'Gebraucht'],
+  ['all', 'Beides'],
+];
+const SRC_LABEL = { geizhals: 'Geizhals', amazon: 'Amazon', ebay: 'eBay', shop: 'Shop', flight: 'Flug', car: 'Autosuche' };
 
-function viewSearch(params) {
-  const src = params.get('src') || store.get('src', 'geizhals');
+async function viewSearch(params) {
+  const mode = params.get('mode') || store.get('mode', 'products');
   const q = params.get('q') || '';
-  store.set('src', src);
-  const ph = {
-    geizhals: 'Produkt suchen, z. B. RTX 5080 Gaming OC',
-    amazon: 'Amazon-Produkt suchen (braucht Keepa-Schlüssel)',
-    shop: 'Link zur Produktseite eines Shops einfügen',
-  }[src];
+  store.set('mode', mode);
+  const caps = await getCaps();
+  let sources = store.get('sources', ['geizhals']);
+  const cond = store.get('cond', 'new');
+  const available = (cap) => !cap || caps[cap] === true;
   app.innerHTML = `
     <section class="card">
-      <div class="seg" role="tablist">${SOURCES.map(([k, l]) => `<button data-src="${k}" class="${k === src ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="seg" role="tablist">
+        <button data-mode="products" class="${mode === 'products' ? 'on' : ''}">Produktsuche</button>
+        <button data-mode="shop" class="${mode === 'shop' ? 'on' : ''}">Shop-Link</button>
+      </div>
       <form class="search" id="sf">
-        <input id="q" type="search" placeholder="${esc(ph)}" value="${esc(q)}" autocomplete="off" enterkeyhint="search">
+        <input id="q" type="search" placeholder="${mode === 'shop' ? 'Link zur Produktseite eines Shops einfügen' : 'Produkt suchen, z. B. RTX 5080 Gaming OC'}" value="${esc(q)}" autocomplete="off" enterkeyhint="search">
         <button class="btn primary">Suchen</button>
       </form>
-      <p class="muted small" style="margin:10px 0 0">${
-        src === 'geizhals'
-          ? 'Geizhals vergleicht hunderte Shops, darunter Amazon, MediaMarkt, Alternate und Mindfactory. Der Preisverlauf reicht bis zu 5 Jahre zurück.'
-          : src === 'amazon'
-            ? 'Der Amazon-Preisverlauf kommt von Keepa (eigener API-Schlüssel nötig).'
-            : 'Funktioniert bei Shops, die ihren Preis maschinenlesbar auf der Seite angeben (die meisten großen Shops). Der Verlauf entsteht durch die tägliche Aufzeichnung.'
-      }</p>
+      ${
+        mode === 'products'
+          ? `<div class="row" style="margin-top:12px">
+              <span class="small muted">Quellen:</span>
+              ${PRODUCT_SOURCES.map(
+                ([k, l, d, cap]) =>
+                  `<button type="button" class="chip ${sources.includes(k) ? 'on' : ''}" data-src="${k}" title="${esc(d)}" ${available(cap) ? '' : 'disabled'}>${sources.includes(k) ? '✓ ' : ''}${l}${available(cap) ? '' : ' (nicht eingerichtet)'}</button>`
+              ).join('')}
+            </div>
+            <div class="row" style="margin-top:8px">
+              <span class="small muted">Zustand:</span>
+              <div class="seg">${CONDS.map(([k, l]) => `<button type="button" data-cond="${k}" class="${k === cond ? 'on' : ''}">${l}</button>`).join('')}</div>
+              ${cond !== 'new' && sources.every((s) => s !== 'ebay') ? '<span class="small warn">Gebrauchtangebote kommen nur von eBay.</span>' : ''}
+            </div>`
+          : '<p class="muted small" style="margin:10px 0 0">Funktioniert bei Shops, die ihren Preis maschinenlesbar angeben (die meisten großen Shops). Der Verlauf entsteht durch die tägliche Aufzeichnung.</p>'
+      }
     </section>
     <section id="res"></section>`;
-  $$('[data-src]').forEach((b) => (b.onclick = () => (location.hash = `#/suche?src=${b.dataset.src}${q ? '&q=' + encodeURIComponent(q) : ''}`)));
+  const go = (extra = {}) => {
+    const v = ($('#q')?.value || q).trim();
+    const p = new URLSearchParams({ mode, ...extra });
+    if (v) p.set('q', v);
+    const h = '#/suche?' + p;
+    if (location.hash === h) route();
+    else location.hash = h;
+  };
+  $$('[data-mode]').forEach((b) => (b.onclick = () => (location.hash = `#/suche?mode=${b.dataset.mode}`)));
+  $$('[data-src]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        sources = sources.includes(b.dataset.src) ? sources.filter((s) => s !== b.dataset.src) : [...sources, b.dataset.src];
+        if (!sources.length) return toast('Mindestens eine Quelle muss an sein.');
+        store.set('sources', sources);
+        go();
+      })
+  );
+  $$('[data-cond]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        store.set('cond', b.dataset.cond);
+        go();
+      })
+  );
   $('#sf').onsubmit = (e) => {
     e.preventDefault();
-    const v = $('#q').value.trim();
-    if (v) location.hash = `#/suche?src=${src}&q=${encodeURIComponent(v)}`;
+    if ($('#q').value.trim()) go();
   };
-  if (q) runSearch(src, q);
-  else showRecent();
+  if (!q) return showRecent();
+  if (mode === 'shop') return runShop(q);
+  const usable = sources.filter((s) => available(PRODUCT_SOURCES.find(([k]) => k === s)?.[3]));
+  runSearch(q, usable.length ? usable : ['geizhals'], cond);
 }
 
 function showRecent() {
-  const w = getWatch().filter((x) => x.source !== 'flight').slice(0, 6);
+  const w = getWatch().filter((x) => !['flight', 'car'].includes(x.source)).slice(0, 6);
   if (!w.length) {
     $('#res').innerHTML = `<div class="empty">Such ein Produkt, um seinen Preisverlauf zu sehen.</div>`;
     return;
@@ -175,16 +221,27 @@ function showRecent() {
   bindItems();
 }
 
+function itemKey(p) {
+  if (p.key) return p.key;
+  if (p.type === 'amazon') return `k-${p.id}`;
+  if (p.type === 'ebay') return `e-${hash(p.id)}`;
+  return `g-${p.id}`;
+}
+
 function itemCard(p) {
-  const key = p.key || (p.type === 'amazon' ? `k-${p.id}` : `g-${p.id}`);
+  const key = itemKey(p);
   const href = p.type === 'v' ? `#/v/${p.id}?n=${encodeURIComponent(p.name)}` : `#/p/${key}`;
-  return `<button class="item" data-href="${href}" data-key="${esc(key)}" data-meta="${esc(JSON.stringify({ name: p.name, img: p.img, source: p.source || (p.type === 'amazon' ? 'amazon' : 'geizhals'), id: p.id }))}">
+  const source = p.source || (p.type === 'amazon' ? 'amazon' : p.type === 'ebay' ? 'ebay' : 'geizhals');
+  const meta = { name: p.name, img: p.img, source, id: p.id, url: p.url };
+  return `<button class="item" data-href="${href}" data-key="${esc(key)}" data-meta="${esc(JSON.stringify(meta))}">
     ${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="thumb"></div>'}
     <div class="grow">
       <div class="name">${esc(p.name)}</div>
-      <div class="row" style="margin-top:4px">
+      <div class="row" style="margin-top:4px;gap:6px">
         <span class="price">${p.price != null ? (p.type === 'v' ? 'ab ' : '') + fmt(p.price) : p.last != null ? fmt(p.last) : ''}</span>
+        ${p.shipping ? `<span class="muted small">+ ${fmt(p.shipping)} Versand</span>` : ''}
         ${p.type === 'v' ? '<span class="tag">Varianten</span>' : ''}
+        ${p.condition === 'used' ? `<span class="tag used">${esc(p.conditionText || 'Gebraucht')}</span>` : ''}
         ${p.offers ? `<span class="muted small">${p.offers} Angebote</span>` : ''}
       </div>
     </div>
@@ -201,23 +258,49 @@ function bindItems() {
   );
 }
 
-async function runSearch(src, q) {
+async function runShop(q) {
   const res = $('#res');
   res.innerHTML = spinner();
   try {
-    if (src === 'shop') {
-      if (!/^https?:\/\//i.test(q)) throw new Error('Bitte einen vollständigen Link einfügen (beginnt mit https://).');
-      const p = await api('/shop', { url: q });
-      const key = 'u-' + hash(q);
-      metaSet(key, { source: 'shop', id: q, name: p.name || q, img: null });
-      res.innerHTML = `<div class="results">${itemCard({ key, name: p.name || q, price: p.price, source: 'shop', id: q })}</div>
-        ${p.price == null ? '<p class="muted small">Auf dieser Seite wurde kein Preis gefunden. Manche Shops blockieren automatische Abfragen oder laden den Preis erst nachträglich.</p>' : ''}`;
-    } else {
-      const list = src === 'amazon' ? await api('/keepa/search', { q }) : await api('/search', { q });
-      res.innerHTML = list.length
-        ? `<p class="muted small">${list.length} Treffer</p><div class="results">${list.map(itemCard).join('')}</div>`
-        : `<div class="empty">Keine Treffer für „${esc(q)}“.</div>`;
-    }
+    if (!/^https?:\/\//i.test(q)) throw new Error('Bitte einen vollständigen Link einfügen (beginnt mit https://).');
+    const p = await api('/shop', { url: q });
+    const key = 'u-' + hash(q);
+    metaSet(key, { source: 'shop', id: q, name: p.name || q, img: null });
+    res.innerHTML = `<div class="results">${itemCard({ key, name: p.name || q, price: p.price, source: 'shop', id: q })}</div>
+      ${p.price == null ? '<p class="muted small">Auf dieser Seite wurde kein Preis gefunden. Manche Shops blockieren automatische Abfragen oder laden den Preis erst nachträglich.</p>' : ''}`;
+    bindItems();
+  } catch (e) {
+    res.innerHTML = errorBox(e);
+  }
+}
+
+async function runSearch(q, sources, cond) {
+  const res = $('#res');
+  res.innerHTML = spinner();
+  try {
+    const data = await api('/multi', { q, sources: sources.join(','), cond });
+    const groups = sources.map((s) => [s, data[s] || { ok: false, error: 'keine Antwort', items: [] }]);
+    const total = groups.reduce((n, [, g]) => n + g.items.length, 0);
+    const cheapest = groups.flatMap(([, g]) => g.items).filter((x) => x.price != null && x.type !== 'v').sort((a, b) => a.price - b.price)[0];
+    res.innerHTML =
+      (cheapest && groups.length > 1
+        ? `<div class="card row"><span class="muted small">Günstigstes über alle Quellen:</span> <b>${fmt(cheapest.price)}</b> <span class="tag">${SRC_LABEL[cheapest.source]}</span> <span class="small grow">${esc(cheapest.name)}</span></div>`
+        : '') +
+      groups
+        .map(
+          ([s, g]) => `<section style="margin-bottom:18px">
+          <h2>${SRC_LABEL[s]} <span class="muted small">${g.ok ? `${g.items.length} Treffer` : ''}</span></h2>
+          ${
+            !g.ok
+              ? `<div class="card notice small">${esc(g.error)}</div>`
+              : g.items.length
+                ? `<div class="results">${g.items.map(itemCard).join('')}</div>`
+                : `<p class="muted small">Keine Treffer${s !== 'ebay' && cond === 'used' ? ' (diese Quelle hat nur Neuware)' : ''}.</p>`
+          }
+        </section>`
+        )
+        .join('') +
+      (total ? '' : `<div class="empty">Keine Treffer für „${esc(q)}“.</div>`);
     bindItems();
   } catch (e) {
     res.innerHTML = errorBox(e);
@@ -257,6 +340,14 @@ async function loadProduct(key) {
         { label: 'Drittanbieter neu', data: p.marketplace, stepped: true },
       ].filter((s) => s.data.length),
       own: await own,
+    };
+  }
+  if (src === 'e') {
+    if (!meta.id) throw new Error('Unbekanntes eBay-Angebot. Bitte über die Suche neu öffnen.');
+    const p = await api('/ebay/item', { id: meta.id });
+    return {
+      key, source: 'ebay', id: meta.id, name: p.name, img: p.img, url: p.url, offers: [], current: p.available === false ? null : p.price,
+      ebay: p, series: [], own: await own,
     };
   }
   if (src === 'u') {
@@ -405,7 +496,7 @@ async function viewProduct(key) {
   const w = () => getWatch().find((x) => x.key === key);
   const inCompare = () => store.get('compare', []).includes(key);
 
-  const sourceLabel = { geizhals: 'Geizhals', amazon: 'Amazon (Keepa)', shop: 'Shop', flight: 'Flug', car: 'Autosuche' }[p.source];
+  const sourceLabel = { geizhals: 'Geizhals', amazon: 'Amazon (Keepa)', ebay: 'eBay', shop: 'Shop', flight: 'Flug', car: 'Autosuche' }[p.source];
   app.innerHTML = `
     <section class="card">
       <a href="javascript:history.back()">← zurück</a>
@@ -447,7 +538,7 @@ async function viewProduct(key) {
     const main = sets.find((s) => s.data.length && !s.points) || sets.find((s) => s.data.length);
     $('#st').innerHTML = statsHtml(main ? stats(main.data) : null, p.current);
     if (sets.some((s) => s.data.length)) drawChart($('#ch'), sets, { target: w()?.target });
-    else $('#ch').parentElement.innerHTML = '<p class="muted">Noch keine Verlaufsdaten.</p>';
+    else $('#ch').parentElement.style.display = 'none';
   };
   $$('#ranges button').forEach(
     (b) =>
@@ -526,6 +617,9 @@ function offersHtml(p) {
   if (p.source === 'flight' && p.flights?.length) {
     return `<section class="card"><h2>Aktuelle Flüge</h2>${flightTable(p.flights.slice(0, 15))}</section>`;
   }
+  if (p.source === 'ebay' && p.ebay)
+    return `<section class="card"><h2>eBay-Angebot</h2><p>${esc(p.ebay.conditionText || (p.ebay.condition === 'used' ? 'Gebraucht' : 'Neu'))}${p.ebay.seller ? ' · Verkäufer ' + esc(p.ebay.seller) : ''}${p.ebay.shipping ? ' · Versand ' + fmt(p.ebay.shipping) : ''}${p.ebay.available === false ? ' · <span class="bad">nicht mehr verfügbar</span>' : ''}</p>
+      <p class="muted small">Einzelangebote haben keinen Verlauf bei eBay. Mit „Täglich aufzeichnen“ entsteht ein eigener.</p></section>`;
   if (p.source === 'car' && p.cars) return `<section class="card"><h2>Günstigste Angebote</h2>${carTable(p.cars.listings.slice(0, 20))}</section>`;
   if (!p.offers?.length) return '';
   return `<section class="card"><h2>Angebote (${p.offers.length})</h2>
@@ -560,6 +654,10 @@ async function currentPrice(it) {
     return p.amazon[p.amazon.length - 1]?.[1] ?? p.marketplace[p.marketplace.length - 1]?.[1] ?? null;
   }
   if (it.source === 'shop') return (await api('/shop', { url: it.id })).price ?? null;
+  if (it.source === 'ebay') {
+    const p = await api('/ebay/item', { id: it.id });
+    return p.available === false ? null : p.price;
+  }
   if (it.source === 'car') {
     const r = await api('/cars', { ...Object.fromEntries(new URLSearchParams(it.id)), pages: 1 });
     return r.stats?.min ?? null;
@@ -1192,6 +1290,7 @@ async function viewSettings() {
         <tr><td>Worker</td><td>${yes(true)}</td></tr>
         <tr><td>Geizhals-Suche &amp; Verlauf</td><td>${yes(true)}</td></tr>
         <tr><td>Amazon über Keepa</td><td>${yes(c.keepa)}</td></tr>
+        <tr><td>eBay neu &amp; gebraucht</td><td>${yes(c.ebay)}</td></tr>
         <tr><td>Flugpreise (Travelpayouts)</td><td>${yes(c.flights)}</td></tr>
         <tr><td>Tägliche Aufzeichnung</td><td>${yes(c.watch)}</td></tr>
       </table>`

@@ -112,6 +112,16 @@ async function carPrice(id) {
   return { price: j.stats.min, extra: [j.stats.median, j.total] };
 }
 
+// eBay-Angebot über den eigenen Worker (offizielle eBay-API)
+async function ebayPrice(id) {
+  const base = (process.env.WORKER_URL || '').replace(/\/$/, '');
+  if (!base) return null;
+  const r = await fetch(`${base}/ebay/item?id=${encodeURIComponent(id)}`);
+  if (!r.ok) return null;
+  const j = await r.json();
+  return j.available === false ? null : j.price;
+}
+
 async function openIssue(title, body) {
   const repo = process.env.GITHUB_REPOSITORY;
   const token = process.env.GITHUB_TOKEN;
@@ -141,6 +151,7 @@ for (const item of tracked) {
     else if (item.source === 'amazon') price = await keepaPrice(item.id);
     else if (item.source === 'shop') price = await shopPrice(item.id);
     else if (item.source === 'flight') price = await flightPrice(item.id);
+    else if (item.source === 'ebay') price = await ebayPrice(item.id);
   } catch (e) {
     console.log(`Fehler bei ${item.name}: ${e.message}`);
   }

@@ -8,6 +8,7 @@
 //   APP_KEY         eigener Schlüssel, damit nur du die Aufzeichnungsliste ändern kannst (optional)
 //   GH_TOKEN        GitHub-Token mit Schreibrecht auf das Repo (optional, für /watch)
 //   GH_REPO         z. B. paulflacko/preistracker (optional, für /watch)
+//   EBAY_CLIENT_ID / EBAY_CLIENT_SECRET  eBay-Entwicklerzugang (kostenlos) für Neu- und Gebrauchtangebote (optional)
 //   TRAVELPAYOUTS_TOKEN  kostenloser Token von travelpayouts.com für den Flugpreis-Tracker (optional)
 
 const GH_BASE = 'https://geizhals.de';
@@ -39,12 +40,19 @@ export default {
           data = {
             ok: true,
             keepa: !!env.KEEPA_KEY,
+            ebay: !!(env.EBAY_CLIENT_ID && env.EBAY_CLIENT_SECRET),
             flights: !!env.TRAVELPAYOUTS_TOKEN,
             watch: !!(env.GH_TOKEN && env.GH_REPO && env.APP_KEY),
           };
           break;
         case '/search':
           data = await ghSearch(need(url, 'q'));
+          break;
+        case '/multi':
+          data = await multiSearch(env, need(url, 'q'), url.searchParams);
+          break;
+        case '/ebay/item':
+          data = await ebayItem(env, need(url, 'id'));
           break;
         case '/variants':
           data = await ghVariants(need(url, 'id'));
@@ -259,6 +267,92 @@ async function ghHistory(id, days) {
   const j = await r.json();
   // Format: [[Zeitstempel ms, Preis, Status], ...]
   return (j.response || []).filter((p) => p[1] != null).map((p) => [p[0], p[1]]);
+}
+
+// ---------- Mehrquellen-Suche ----------
+// sources: geizhals,amazon,ebay   cond: new | used | all
+async function multiSearch(env, q, p) {
+  const want = (p.get('sources') || 'geizhals').split(',').map((s) => s.trim());
+  const cond = ['new', 'used', 'all'].includes(p.get('cond')) ? p.get('cond') : 'new';
+  const jobs = {
+    geizhals: () => (cond === 'used' ? [] : ghSearch(q).then((l) => l.map((x) => ({ ...x, source: 'geizhals', condition: 'new' })))),
+    amazon: () => (cond === 'used' ? [] : keepaSearch(env, q).then((l) => l.map((x) => ({ ...x, source: 'amazon', condition: 'new' })))),
+    ebay: () => ebaySearch(env, q, cond),
+  };
+  const out = {};
+  await Promise.all(
+    want
+      .filter((s) => jobs[s])
+      .map(async (s) => {
+        try {
+          out[s] = { ok: true, items: await jobs[s]() };
+        } catch (e) {
+          out[s] = { ok: false, error: String(e.message || e), items: [] };
+        }
+      })
+  );
+  return out;
+}
+
+// ---------- eBay (offizielle Browse API, kostenloser Entwicklerzugang) ----------
+let ebayToken = null;
+
+async function ebayAuth(env) {
+  if (!env.EBAY_CLIENT_ID || !env.EBAY_CLIENT_SECRET)
+    throw Object.assign(new Error('Kein eBay-Zugang hinterlegt (EBAY_CLIENT_ID / EBAY_CLIENT_SECRET)'), { status: 501 });
+  if (ebayToken && ebayToken.until > Date.now() + 60000) return ebayToken.token;
+  const r = await fetch('https://api.ebay.com/identity/v1/oauth2/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: 'Basic ' + btoa(`${env.EBAY_CLIENT_ID}:${env.EBAY_CLIENT_SECRET}`),
+    },
+    body: 'grant_type=client_credentials&scope=' + encodeURIComponent('https://api.ebay.com/oauth/api_scope'),
+  });
+  const j = await r.json();
+  if (!j.access_token) throw Object.assign(new Error(`eBay-Anmeldung: ${j.error_description || r.status}`), { status: 502 });
+  ebayToken = { token: j.access_token, until: Date.now() + (j.expires_in || 7200) * 1000 };
+  return ebayToken.token;
+}
+
+function mapEbay(i) {
+  const cid = String(i.conditionId || '');
+  return {
+    id: i.itemId,
+    type: 'ebay',
+    source: 'ebay',
+    name: i.title,
+    price: i.price ? Number(i.price.value) : null,
+    shipping: i.shippingOptions?.[0]?.shippingCost ? Number(i.shippingOptions[0].shippingCost.value) : null,
+    condition: cid.startsWith('1') ? 'new' : 'used', // 1000/1500/1750 = neu, sonst gebraucht/generalüberholt
+    conditionText: i.condition || '',
+    buyingOptions: i.buyingOptions || [],
+    img: i.image?.imageUrl || i.thumbnailImages?.[0]?.imageUrl || null,
+    url: i.itemWebUrl,
+    seller: i.seller?.username || null,
+  };
+}
+
+async function ebaySearch(env, q, cond) {
+  const token = await ebayAuth(env);
+  const filters = ['buyingOptions:{FIXED_PRICE}', 'priceCurrency:EUR', 'itemLocationCountry:DE'];
+  if (cond === 'new') filters.push('conditionIds:{1000|1500}');
+  if (cond === 'used') filters.push('conditionIds:{2000|2010|2020|2030|2500|3000|4000|5000|6000}');
+  const u = `https://api.ebay.com/buy/browse/v1/item_summary/search?q=${encodeURIComponent(q)}&limit=40&sort=price&filter=${encodeURIComponent(filters.join(','))}`;
+  const r = await fetch(u, { headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_DE', 'Accept-Language': 'de-DE' } });
+  const j = await r.json();
+  if (!r.ok) throw Object.assign(new Error(`eBay: ${j.errors?.[0]?.message || r.status}`), { status: 502 });
+  return (j.itemSummaries || []).map(mapEbay);
+}
+
+async function ebayItem(env, id) {
+  const token = await ebayAuth(env);
+  const r = await fetch(`https://api.ebay.com/buy/browse/v1/item/${encodeURIComponent(id)}`, {
+    headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_DE', 'Accept-Language': 'de-DE' },
+  });
+  const j = await r.json();
+  if (!r.ok) throw Object.assign(new Error(`eBay: ${j.errors?.[0]?.message || r.status}`), { status: r.status === 404 ? 404 : 502 });
+  return { ...mapEbay(j), available: j.estimatedAvailabilities?.[0]?.estimatedAvailabilityStatus !== 'OUT_OF_STOCK' };
 }
 
 // ---------- Keepa (Amazon) ----------
@@ -627,7 +721,7 @@ async function watch(request, env) {
     throw Object.assign(new Error('Falscher App-Schlüssel'), { status: 401 });
   const body = await request.json();
   const item = body.item || {};
-  if (!item.key || !/^[gkufa]-[\w-]{1,64}$/.test(item.key)) throw Object.assign(new Error('Ungültiger Eintrag'), { status: 400 });
+  if (!item.key || !/^[gkufae]-[\w-]{1,64}$/.test(item.key)) throw Object.assign(new Error('Ungültiger Eintrag'), { status: 400 });
 
   const api = `https://api.github.com/repos/${env.GH_REPO}/contents/data/tracked.json`;
   const headers = {

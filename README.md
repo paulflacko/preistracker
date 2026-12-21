@@ -4,6 +4,8 @@ Eigener Preistracker als Web-App (GitHub Pages) für Tablet, Handy und PC:
 
 - **Produktsuche über Geizhals** (hunderte Shops inkl. Amazon, MediaMarkt, Alternate …) mit **Preisverlauf bis 5 Jahre**
 - **Amazon direkt** über Keepa (optional, eigener API-Schlüssel)
+- **eBay neu und gebraucht** über die offizielle eBay-API (kostenloser Entwicklerzugang)
+- **Quellen an- und abwählbar**, Zustand Neu / Gebraucht / Beides, günstigstes Angebot über alle Quellen
 - **Beliebige Shop-Links** – Preis wird von der Produktseite gelesen
 - **✈ Flugpreis-Tracker**: Strecke Flughafen → Flughafen, ganzer Monat (Preis pro Tag) oder bestimmter Flug
 - **🚗 Auto-Tracker**: Gebrauchtwagen und separat Neuwagen (AutoScout24) – Marktpreise, Preis-nach-km-Diagramm, Suchen und einzelne Inserate beobachten
@@ -36,6 +38,7 @@ Repo → **Settings → Pages → Source: GitHub Actions**. Danach läuft die Ap
 |---|---|---|---|
 | `ALLOWED_ORIGIN` | Text | `https://paulflacko.github.io` | ja |
 | `TRAVELPAYOUTS_TOKEN` | Secret | API-Token von [travelpayouts.com](https://www.travelpayouts.com) (kostenlos, unter *Profil → API token*) | für Flüge |
+| `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` | Secret | „Production“-Keyset von [developer.ebay.com](https://developer.ebay.com) (kostenlos, *Application Keys*) | für eBay |
 | `KEEPA_KEY` | Secret | API-Schlüssel von [keepa.com](https://keepa.com/#!api) (kostenpflichtig) | für Amazon-Suche |
 | `APP_KEY` | Secret | ein selbst ausgedachtes langes Passwort | für „Täglich aufzeichnen“ |
 | `GH_TOKEN` | Secret | GitHub *Fine-grained token*, nur für dieses Repo, Recht **Contents: Read and write** | für „Täglich aufzeichnen“ |
