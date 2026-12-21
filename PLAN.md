@@ -81,7 +81,7 @@ Bewusst nicht eingebunden: Geizhals (Live-Test 21.12.: Bot-Prüfseite, sperrt au
 
 ### Phase 1 – Grundgerüst (erledigt im Code)
 - [x] App mit Suche, Produktansicht, Verlauf, Statistik, Merkliste, Preisalarm, Vergleich
-- [x] Worker für Geizhals, Keepa, Shop-Links
+- [x] Worker für eBay, Keepa, Shop-Links, AutoScout24, Travelpayouts
 - [x] Flugpreis-Tracker
 - [x] Auto-Tracker Gebraucht/Neu
 - [x] Tägliche Aufzeichnung + Issue-Alarm
@@ -132,5 +132,5 @@ Bewusst nicht eingebunden: Geizhals (Live-Test 21.12.: Bot-Prüfseite, sperrt au
 ## 8. Offene Fragen
 
 - Soll die Merkliste auf mehreren Geräten gleich sein (dann Phase 4 „Sync“ vorziehen)?
-- Lohnt sich Keepa für Amazon, oder reicht Amazon über Geizhals?
+- Lohnt sich Keepa für Amazon-Preisverläufe (kostenpflichtig), oder reichen eBay und die eigene Aufzeichnung?
 - Sollen Preisalarme lieber per Telegram/ntfy statt GitHub kommen?

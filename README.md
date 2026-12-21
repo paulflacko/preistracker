@@ -9,7 +9,7 @@ Eigener Preistracker als Web-App (GitHub Pages) für Tablet, Handy und PC:
 - **✈ Flugpreis-Tracker**: Strecke Flughafen → Flughafen, ganzer Monat (Preis pro Tag) oder bestimmter Flug
 - **🚗 Auto-Tracker**: Gebrauchtwagen und separat Neuwagen (AutoScout24) – Marktpreise, Preis-nach-km-Diagramm, Suchen und einzelne Inserate beobachten
 - **Merkliste**, **Preisalarm** (Wunschpreis), **Vergleich** bis 6 Produkte, **Statistik** (Tief/Hoch/Ø pro Zeitraum)
-- **Eigene tägliche Aufzeichnung** per GitHub Actions – unabhängig von Geizhals, auch für Flüge und Shop-Links
+- **Eigene tägliche Aufzeichnung** per GitHub Actions – auch für eBay-Angebote, Flüge, Autosuchen und Shop-Links
 
 ## Aufbau
 
