@@ -1,0 +1,38 @@
+name: Preise aufzeichnen
+
+on:
+  schedule:
+    - cron: '17 5 * * *' # täglich ca. 6:17 Uhr deutscher Zeit
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: record
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Preise holen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEPA_KEY: ${{ secrets.KEEPA_KEY }}
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        run: node scripts/record.mjs
+      - name: Änderungen speichern
+        run: |
+          git config user.name "preistracker-bot"
+          git config user.email "preistracker-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "Preise vom $(date +%F)"
+          git pull --rebase
+          git push

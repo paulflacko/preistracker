@@ -1,0 +1,132 @@
+# Preistracker – Planung
+
+Stand: 21.12.2026 · Repo: `paulflacko/preistracker` · App: `https://paulflacko.github.io/preistracker/`
+
+## 1. Ziel
+
+Ein eigener, unabhängiger Preistracker als Web-App auf GitHub Pages, optimiert fürs Tablet (auch Handy und PC):
+
+- beliebige Produkte suchen und den Preisverlauf der letzten Zeit sehen
+- Flugpreise für Strecken oder bestimmte Flüge verfolgen
+- Auto-Preise getrennt für Gebrauchtwagen und Neuwagen beobachten
+- Merkliste, Preisalarm, Vergleich und Statistik für alles
+
+„Unabhängig“ heißt: keine Fremd-App, kein Konto bei einem Preisportal. Die Daten kommen aus mehreren Quellen, zusätzlich zeichnet die App eigene Verläufe im eigenen Repo auf, die auch dann bleiben, wenn eine Quelle wegfällt.
+
+## 2. Bausteine (Architektur)
+
+| Baustein | Technik | Aufgabe | Kosten |
+|---|---|---|---|
+| App | HTML/CSS/JS, Chart.js, PWA | Oberfläche, Merkliste (im Browser), Diagramme | – |
+| Hosting | GitHub Pages (Actions-Deploy) | App ausliefern | kostenlos |
+| Proxy | Cloudflare Worker | Quellen abfragen (Browser darf das wegen CORS nicht), 30 min Cache | kostenlos (100.000 Anfragen/Tag) |
+| Aufzeichnung | GitHub Action, täglich | Preise der beobachteten Einträge speichern, Preisalarm als Issue | kostenlos |
+| Datenablage | `data/` im Repo (JSON) | eigene Verläufe, Liste der aufgezeichneten Einträge | – |
+
+Ablauf: App → Worker → Quelle. Für die eigenen Verläufe liest die App `data/history/*.json` direkt aus dem Repo.
+
+## 3. Datenquellen
+
+| Bereich | Quelle | Was sie liefert | Einschränkung |
+|---|---|---|---|
+| Produkte | Geizhals (inoffiziell) | Suche, Angebote aller Händler inkl. Amazon, Preisverlauf bis 5 Jahre | keine offizielle Schnittstelle, Layoutänderungen möglich |
+| Amazon | Keepa API | Amazon- und Drittanbieter-Preisverlauf | kostenpflichtiger Schlüssel |
+| Beliebige Shops | Produktseite (schema.org-Preis) | aktueller Preis | manche Shops blockieren, Verlauf nur durch eigene Aufzeichnung |
+| Flüge | Travelpayouts / Aviasales Data API | günstigste Preise je Strecke und Tag, Flugnummern | kostenloser Token, Preise aus Suchen der letzten Tage (kein Live-Preis) |
+| Autos | AutoScout24 (inoffiziell) | Inserate mit Preis, km, Erstzulassung; Gebraucht und Neu getrennt | keine offizielle Schnittstelle |
+| Eigene Daten | GitHub Action | tägliche Werte für alle beobachteten Einträge | Verlauf beginnt mit dem Tag der Aufnahme |
+
+Bewusst nicht eingebunden: mobile.de (blockiert automatische Abfragen, offizielle API nur für Händler), idealo (keine Schnittstelle), Google Flights (keine Schnittstelle).
+
+## 4. Funktionen
+
+### 4.1 Produkte
+- Suche über Geizhals, Amazon (Keepa) oder einen Shop-Link
+- Variantengruppen (z. B. „GIGABYTE RTX 5080“) aufklappbar
+- Produktansicht: aktueller Bestpreis, Händlerliste mit Links, Preisverlauf mit Zeiträumen 30 T / 3 M / 6 M / 1 J / Alles
+- Statistik: Tiefst-, Höchst- und Durchschnittspreis mit Datum, Veränderung im Zeitraum, Einordnung („Tiefstpreis“, „über Durchschnitt“ …)
+
+### 4.2 Flüge (eigener Bereich)
+- Von/Nach mit Flughafen-Vorschlägen, Tausch-Knopf
+- Hinflug als Datum oder „ganzer Monat (flexibel)“, Rückflug optional, nur Direktflüge, Flugnummer optional
+- Monatsdiagramm: günstigster Preis pro Abflugtag, Antippen springt zum Tag
+- Fluglisten mit Abflugzeit, Flugnummer, Umstiegen, Preis und Link
+- Beobachten, Wunschpreis, tägliche Aufzeichnung (vergangene Flüge werden nicht mehr abgefragt)
+
+### 4.3 Autos (eigener Bereich, Gebraucht und Neu getrennt)
+- Umschalter Gebrauchtwagen / Neuwagen (Neu inkl. Tageszulassung; Gebraucht inkl. Jahres- und Vorführwagen)
+- Filter: Marke, Modell, Antrieb (Elektro, Plug-in-Hybrid …), Preis bis, km bis, Erstzulassung ab, PLZ und Umkreis
+- Markt-Übersicht: günstigstes Angebot, untere 25 %, Median, obere 25 %
+- Diagramm Preis nach Kilometerstand (Neuwagen: Preise der Angebote)
+- Ganze Suche beobachten (Verlauf von günstigstem Angebot, Median und Anzahl) oder einzelne Inserate merken
+
+### 4.4 Übergreifend
+- Merkliste mit aktuellem Preis, Trendpfeil und Wunschpreis
+- Preisalarm: in der App beim Öffnen (optional Browser-Benachrichtigung) und per GitHub-Issue für aufgezeichnete Einträge
+- Vergleich bis 6 Einträge in einem Diagramm, absolut oder in %
+- Einstellungen: Worker-Adresse, App-Schlüssel, Benachrichtigungen, Export/Import der Merkliste
+- Installierbar auf dem Home-Bildschirm, funktioniert in hellem und dunklem Modus
+
+## 5. Datenmodell
+
+- Schlüssel je Eintrag: `g-<GeizhalsID>`, `k-<ASIN>`, `u-<Hash der URL>`, `f-<Hash der Flugsuche>`, `a-<Hash der Autosuche>`
+- `data/tracked.json`: Liste `{key, source, id, name, target}` – wird von der App über den Worker gepflegt
+- `data/history/<key>.json`: `{key, name, source, points: [[Datum, Preis, …Zusatz]]}`; Autos: `[Datum, günstigstes, Median, Anzahl]`
+- `data/alerts.json`: schon gemeldete Alarme (damit nicht jeden Tag ein neues Issue entsteht)
+- Im Browser (localStorage): Merkliste, Vergleich, Einstellungen, zuletzt gewählter Zeitraum
+
+## 6. Umsetzung in Phasen
+
+### Phase 1 – Grundgerüst (erledigt im Code)
+- [x] App mit Suche, Produktansicht, Verlauf, Statistik, Merkliste, Preisalarm, Vergleich
+- [x] Worker für Geizhals, Keepa, Shop-Links
+- [x] Flugpreis-Tracker
+- [x] Auto-Tracker Gebraucht/Neu
+- [x] Tägliche Aufzeichnung + Issue-Alarm
+- [x] Test aller Ansichten mit nachgebauten Daten
+
+### Phase 2 – Inbetriebnahme (To-dos für P)
+- [ ] Repo `preistracker` anlegen (öffentlich, leer) → Claude lädt den Code hoch
+- [ ] Settings → Pages → Source „GitHub Actions“
+- [ ] Cloudflare-Konto, Worker `preistracker` anlegen, `worker.js` einfügen
+- [ ] Worker-Variablen: `ALLOWED_ORIGIN`, `GH_REPO`; Secrets: `TRAVELPAYOUTS_TOKEN`, `APP_KEY`, `GH_TOKEN`, optional `KEEPA_KEY`
+- [ ] Travelpayouts-Konto anlegen und Token holen
+- [ ] GitHub Fine-grained Token (nur dieses Repo, Contents: Read and write)
+- [ ] Repo-Secrets für Actions: `TRAVELPAYOUTS_TOKEN`, optional `KEEPA_KEY`; Repo-Variable `WORKER_URL`
+- [ ] App öffnen, unter ⚙︎ Worker-Adresse und App-Schlüssel eintragen, Status prüfen
+- [ ] Auf dem Tablet zum Home-Bildschirm hinzufügen
+- [ ] Watch auf das Repo in der GitHub-App (für Alarm-Pushs)
+
+### Phase 3 – Live-Test und Feinschliff
+- [ ] Geizhals-Suche, Produktseite und Verlauf gegen echte Seiten prüfen, Auslese-Logik ggf. anpassen
+- [ ] AutoScout24: Marken-/Modellschreibweisen prüfen, Alias-Liste erweitern
+- [ ] Flüge: Monatsansicht und Flugnummernfilter mit echten Daten prüfen
+- [ ] Erste Aufzeichnung per „Run workflow“ starten und Daten im Repo prüfen
+- [ ] Eintrag in der Werkzeugübersicht `paulflacko.github.io`
+
+### Phase 4 – Ausbau (Zukunftsperspektiven)
+- Push-Benachrichtigungen ohne GitHub (z. B. ntfy oder Telegram-Bot über den Worker)
+- Merkliste geräteübergreifend synchronisieren (Cloudflare KV statt nur localStorage)
+- Gebrauchte Produkte: eBay-Angebote (offizielle Browse-API) und Kleinanzeigen
+- Autos: Preis-Bewertung je Inserat (Abweichung vom Median nach km und Baujahr), Alarm bei neuen günstigen Inseraten
+- Flüge: mehrere Abflughäfen gleichzeitig (FRA/HHN/MUC), Wochenend-Suche, Preisprognose aus eigenem Verlauf
+- Produkte: Prognose („jetzt kaufen oder warten?“) aus dem Verlauf, wie bei der RTX-5080-Frage
+- Umzug von Worker und Aufzeichnung auf den geplanten Homeserver, um unabhängig von Cloudflare/GitHub Actions zu sein
+- Export der Verläufe als CSV
+
+## 7. Risiken und Gegenmaßnahmen
+
+| Risiko | Auswirkung | Gegenmaßnahme |
+|---|---|---|
+| Geizhals/AutoScout24 ändern ihr Layout | Suche liefert nichts | Auslese-Logik mit Rückfallweg, Fehlermeldung in der App, schnelle Anpassung im Worker |
+| Quellen sperren Cloudflare-Adressen | Abfragen schlagen fehl | Cache, wenige Anfragen; Ausweichen auf Homeserver |
+| Nutzungsbedingungen der Portale | Zugang kann entzogen werden | nur privater Gebrauch, sparsame Abfragen, keine Weitergabe der Daten |
+| Travelpayouts-Preise sind Cache-Werte | Preis beim Buchen anders | Hinweis in der App, Link zur echten Suche |
+| Öffentliches Repo | Merkliste der Aufzeichnung ist sichtbar | nur Produktnamen/Strecken, keine persönlichen Daten; alternativ privates Repo + Pages (GitHub Pro) |
+| Token-Missbrauch | fremde Einträge in der Aufzeichnung | App-Schlüssel nötig, GitHub-Token nur für dieses Repo |
+
+## 8. Offene Fragen
+
+- Soll die Merkliste auf mehreren Geräten gleich sein (dann Phase 4 „Sync“ vorziehen)?
+- Lohnt sich Keepa für Amazon, oder reicht Amazon über Geizhals?
+- Sollen Preisalarme lieber per Telegram/ntfy statt GitHub kommen?

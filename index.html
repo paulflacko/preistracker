@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Preistracker</title>
+  <meta name="theme-color" content="#0f766e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/suche">📉 Preistracker</a>
+    <nav class="tabs">
+      <a href="#/suche" data-tab="suche">Suche</a>
+      <a href="#/fluege" data-tab="fluege">✈ Flüge</a>
+      <a href="#/autos" data-tab="autos">🚗 Autos</a>
+      <a href="#/merkliste" data-tab="merkliste">Merkliste <span id="alarmBadge" class="badge" hidden></span></a>
+      <a href="#/vergleich" data-tab="vergleich">Vergleich <span id="cmpBadge" class="badge muted" hidden></span></a>
+      <a href="#/einstellungen" data-tab="einstellungen">⚙︎</a>
+    </nav>
+  </header>
+
+  <main id="app"></main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

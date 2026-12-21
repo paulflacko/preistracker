@@ -1,0 +1,14 @@
+{
+  "name": "Preistracker",
+  "short_name": "Preise",
+  "description": "Preisverläufe für Produkte und Flüge, mit Merkliste, Preisalarm und Vergleich",
+  "lang": "de",
+  "start_url": "./#/suche",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#0f766e",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
