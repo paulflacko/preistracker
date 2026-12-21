@@ -1,0 +1,23 @@
+[
+  {
+    "code": "FRA",
+    "type": "city",
+    "name": "Frankfurt am Main",
+    "city": "Frankfurt am Main",
+    "country": "Deutschland"
+  },
+  {
+    "code": "FRA",
+    "type": "airport",
+    "name": "Frankfurt Main",
+    "city": "Frankfurt am Main",
+    "country": "Deutschland"
+  },
+  {
+    "code": "HHN",
+    "type": "airport",
+    "name": "Frankfurt Hahn",
+    "city": "Frankfurt am Main",
+    "country": "Deutschland"
+  }
+]
