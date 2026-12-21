@@ -1,0 +1,44 @@
+[
+  {
+    "name": "autoscout-gebraucht",
+    "status": 200,
+    "count": 17,
+    "ms": 625,
+    "error": ""
+  },
+  {
+    "name": "autoscout-neu",
+    "status": 200,
+    "count": 14,
+    "ms": 484,
+    "error": ""
+  },
+  {
+    "name": "autoscout-vw",
+    "status": 200,
+    "count": 18,
+    "ms": 1065,
+    "error": ""
+  },
+  {
+    "name": "autoscout-neu-2seiten",
+    "status": 200,
+    "count": 0,
+    "ms": 1133,
+    "error": ""
+  },
+  {
+    "name": "autoscout-filter",
+    "status": 200,
+    "count": 20,
+    "ms": 811,
+    "error": ""
+  },
+  {
+    "name": "flughaefen",
+    "status": 200,
+    "count": 3,
+    "ms": 337,
+    "error": ""
+  }
+]
