@@ -14,17 +14,6 @@ async function readJson(path, fallback) {
   }
 }
 
-async function geizhalsPrice(id) {
-  const r = await fetch('https://geizhals.de/api/gh0/price_history', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': UA, Origin: 'https://geizhals.de', Referer: `https://geizhals.de/?phist=${id}` },
-    body: JSON.stringify({ id: [Number(id)], params: { days: 7, loc: 'de' } }),
-  });
-  if (!r.ok) throw new Error(`Geizhals ${r.status}`);
-  const pts = ((await r.json()).response || []).filter((p) => p[1] != null);
-  return pts.length ? pts[pts.length - 1][1] : null;
-}
-
 async function keepaPrice(asin) {
   if (!process.env.KEEPA_KEY) return null;
   const r = await fetch(`https://api.keepa.com/product?key=${process.env.KEEPA_KEY}&domain=3&asin=${asin}`);
@@ -147,8 +136,7 @@ for (const item of tracked) {
       const c = await carPrice(item.id);
       if (c) ({ price, extra } = c);
     }
-    if (item.source === 'geizhals') price = await geizhalsPrice(item.id);
-    else if (item.source === 'amazon') price = await keepaPrice(item.id);
+    if (item.source === 'amazon') price = await keepaPrice(item.id);
     else if (item.source === 'shop') price = await shopPrice(item.id);
     else if (item.source === 'flight') price = await flightPrice(item.id);
     else if (item.source === 'ebay') price = await ebayPrice(item.id);

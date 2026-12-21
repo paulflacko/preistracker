@@ -1,4 +1,4 @@
-// Live-Test: ruft die Worker-Logik mit echten Anfragen auf (nur Geizhals, AutoScout24, Travelpayouts)
+// Live-Test: ruft die Worker-Logik mit echten Anfragen auf (AutoScout24, Travelpayouts)
 // und speichert Ergebnisse plus Roh-HTML zur Fehlersuche unter test-results/.
 import { writeFile, mkdir } from 'node:fs/promises';
 import worker from '../worker/worker.js';
@@ -20,14 +20,11 @@ globalThis.fetch = async (input, init) => {
 
 const env = { ALLOWED_ORIGIN: 'https://paulflacko.github.io' };
 const cases = [
-  ['geizhals-suche', '/search?q=rtx 5080 gaming oc'],
-  ['geizhals-varianten', '/variants?id=186706'],
-  ['geizhals-produkt', '/product?id=3381774'],
-  ['geizhals-verlauf', '/history?id=3381774&days=90'],
-  ['multi-geizhals', '/multi?q=rx 9070 xt&sources=geizhals&cond=new'],
   ['autoscout-gebraucht', '/cars?kind=used&make=Tesla&model=Model 3&fuel=E&pages=1'],
   ['autoscout-neu', '/cars?kind=new&make=Hyundai&model=Kona&fuel=E&pages=1'],
   ['autoscout-vw', '/cars?kind=used&make=VW&model=ID.3&pages=1'],
+  ['autoscout-neu-2seiten', '/cars?kind=new&make=Tesla&model=Model Y&pages=2'],
+  ['autoscout-filter', '/cars?kind=used&make=Hyundai&model=Ioniq 5&fuel=E&priceto=30000&kmto=80000&fregfrom=2022&zip=61169&zipr=100&pages=1'],
   ['flughaefen', '/flights/airports?q=frankfurt'],
 ];
 const summary = [];
