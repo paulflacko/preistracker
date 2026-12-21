@@ -1,5 +1,5 @@
 // Preistracker – Cloudflare Worker (Proxy)
-// Reicht Anfragen an Geizhals (inoffiziell), Keepa (Amazon, optional) und beliebige Shop-Seiten weiter,
+// Reicht Anfragen an eBay und Keepa (offizielle APIs), AutoScout24, Travelpayouts und beliebige Shop-Seiten weiter,
 // weil der Browser diese Seiten wegen CORS nicht direkt abfragen darf.
 //
 // Umgebungsvariablen / Secrets (im Cloudflare-Dashboard oder per `wrangler secret put`):
@@ -11,7 +11,6 @@
 //   EBAY_CLIENT_ID / EBAY_CLIENT_SECRET  eBay-Entwicklerzugang (kostenlos) für Neu- und Gebrauchtangebote (optional)
 //   TRAVELPAYOUTS_TOKEN  kostenloser Token von travelpayouts.com für den Flugpreis-Tracker (optional)
 
-const GH_BASE = 'https://geizhals.de';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const CACHE_SECONDS = 1800;
 
@@ -28,7 +27,7 @@ export default {
       }
       if (request.method !== 'GET') return json({ error: 'Methode nicht erlaubt' }, 405, cors);
 
-      // GET-Antworten kurz zwischenspeichern, um Geizhals nicht zu belasten
+      // GET-Antworten kurz zwischenspeichern, um die Quellen nicht unnötig zu belasten
       const cache = caches.default;
       const cacheKey = new Request(url.toString(), { method: 'GET' });
       const cached = await cache.match(cacheKey);
@@ -45,23 +44,11 @@ export default {
             watch: !!(env.GH_TOKEN && env.GH_REPO && env.APP_KEY),
           };
           break;
-        case '/search':
-          data = await ghSearch(need(url, 'q'));
-          break;
         case '/multi':
           data = await multiSearch(env, need(url, 'q'), url.searchParams);
           break;
         case '/ebay/item':
           data = await ebayItem(env, need(url, 'id'));
-          break;
-        case '/variants':
-          data = await ghVariants(need(url, 'id'));
-          break;
-        case '/product':
-          data = await ghProduct(need(url, 'id'));
-          break;
-        case '/history':
-          data = await ghHistory(need(url, 'id'), Number(url.searchParams.get('days') || 365));
           break;
         case '/keepa/search':
           data = await keepaSearch(env, need(url, 'q'));
@@ -149,133 +136,13 @@ const decode = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const euro = (s) => Number(String(s).replace(/\./g, '').replace(',', '.'));
-
-// ---------- Geizhals ----------
-
-// Zerlegt eine Ergebnisliste (Suche oder Variantenseite) in Produkte
-function parseList(html) {
-  const chunks = html.split(/<article\b/i).slice(1);
-  const out = [];
-  const seen = new Set();
-  for (const c of chunks) {
-    const link = c.match(/href="((?:https:\/\/geizhals\.de)?\/?[^"]*?-([av])(\d+)\.html)"/i);
-    if (!link) continue;
-    const type = link[2].toLowerCase();
-    const id = link[3];
-    const key = type + id;
-    if (seen.has(key)) continue;
-    // Name: längster Linktext, der auf dieselbe Seite zeigt
-    let name = '';
-    const re = new RegExp(`<a[^>]+href="[^"]*-${type}${id}\\.html"[^>]*>([\\s\\S]*?)<\\/a>`, 'gi');
-    for (const m of c.matchAll(re)) {
-      const t = decode(m[1]);
-      if (t.length > name.length && !/Angebot|Bewertung/i.test(t)) name = t;
-    }
-    if (!name) {
-      const alt = c.match(/alt="([^"]{4,})"/i);
-      name = alt ? decode(alt[1]) : `Produkt ${id}`;
-    }
-    const price = c.match(/€\s*([\d.]+,\d{2})/);
-    const img = c.match(/<img[^>]+(?:data-src|src)="(https:\/\/[^"]*gzhls[^"]*)"/i);
-    const offers = c.match(/(\d+)\s+Angebot/);
-    seen.add(key);
-    out.push({
-      id,
-      type, // a = Einzelprodukt (mit Preisverlauf), v = Gruppe von Varianten
-      name,
-      price: price ? euro(price[1]) : null,
-      offers: offers ? Number(offers[1]) : null,
-      img: img ? img[1] : null,
-      url: link[1].startsWith('http') ? link[1] : `${GH_BASE}/${link[1].replace(/^\//, '')}`,
-    });
-  }
-  return out;
-}
-
-async function ghSearch(q) {
-  const html = await getHtml(`${GH_BASE}/?fs=${encodeURIComponent(q)}&hloc=de`);
-  // Direkter Treffer: Geizhals leitet manchmal sofort auf eine Produktseite um
-  const direct = html.match(/\?phist=(\d+)/);
-  const list = parseList(html);
-  if (!list.length && direct) {
-    const p = await ghProduct(direct[1]);
-    return [{ id: p.id, type: 'a', name: p.name, price: p.offers[0]?.price ?? null, img: p.img, url: p.url }];
-  }
-  return list;
-}
-
-async function ghVariants(id) {
-  const html = await getHtml(`${GH_BASE}/v${id}.html`);
-  return parseList(html).filter((p) => p.type === 'a');
-}
-
-async function ghProduct(id) {
-  if (!/^\d+$/.test(id)) throw Object.assign(new Error('Ungültige ID'), { status: 400 });
-  const html = await getHtml(`${GH_BASE}/a${id}.html`);
-  const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-  const ogImg = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i);
-  const canon = html.match(/<link[^>]+rel="canonical"[^>]+href="([^"]+)"/i);
-
-  // Angebotsliste: zu jedem Händler-Infolink den davor stehenden Preis und Shopnamen suchen
-  const start = Math.max(0, html.search(/id="offerlist"/i));
-  const section = html.slice(start);
-  const offers = [];
-  const seen = new Set();
-  for (const m of section.matchAll(/href="https:\/\/geizhals\.de\/merchants\/([^"#?]+)"/gi)) {
-    const slug = m[1];
-    const before = section.slice(Math.max(0, m.index - 4000), m.index);
-    const prices = [...before.matchAll(/€\s*([\d.]+,\d{2})/g)];
-    const shops = [...before.matchAll(/<a[^>]+href="([^"]*\/redir\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)]
-      .map((x) => ({ link: x[1], name: decode(x[2]) }))
-      .filter((x) => x.name && !/zum Angebot|AGB/i.test(x.name));
-    if (!prices.length || !shops.length) continue;
-    const shop = shops[shops.length - 1];
-    const k = slug + prices[prices.length - 1][1];
-    if (seen.has(k)) continue;
-    seen.add(k);
-    offers.push({
-      shop: shop.name,
-      merchant: slug,
-      price: euro(prices[prices.length - 1][1]),
-      link: shop.link.replace(/&amp;/g, '&'),
-    });
-  }
-  offers.sort((a, b) => a.price - b.price);
-  return {
-    id,
-    name: h1 ? decode(h1[1]) : `Produkt ${id}`,
-    img: ogImg ? ogImg[1] : null,
-    url: canon ? canon[1] : `${GH_BASE}/a${id}.html`,
-    offers: offers.slice(0, 40),
-  };
-}
-
-async function ghHistory(id, days) {
-  if (!/^\d+$/.test(id)) throw Object.assign(new Error('Ungültige ID'), { status: 400 });
-  const r = await fetch(`${GH_BASE}/api/gh0/price_history`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'User-Agent': UA,
-      Origin: GH_BASE,
-      Referer: `${GH_BASE}/?phist=${id}`,
-    },
-    body: JSON.stringify({ id: [Number(id)], params: { days: Math.min(Math.max(days, 7), 3650), loc: 'de' } }),
-  });
-  if (!r.ok) throw Object.assign(new Error(`Geizhals-Verlauf: ${r.status}`), { status: 502 });
-  const j = await r.json();
-  // Format: [[Zeitstempel ms, Preis, Status], ...]
-  return (j.response || []).filter((p) => p[1] != null).map((p) => [p[0], p[1]]);
-}
 
 // ---------- Mehrquellen-Suche ----------
-// sources: geizhals,amazon,ebay   cond: new | used | all
+// sources: amazon,ebay   cond: new | used | all
 async function multiSearch(env, q, p) {
-  const want = (p.get('sources') || 'geizhals').split(',').map((s) => s.trim());
+  const want = (p.get('sources') || 'ebay').split(',').map((s) => s.trim());
   const cond = ['new', 'used', 'all'].includes(p.get('cond')) ? p.get('cond') : 'new';
   const jobs = {
-    geizhals: () => (cond === 'used' ? [] : ghSearch(q).then((l) => l.map((x) => ({ ...x, source: 'geizhals', condition: 'new' })))),
     amazon: () => (cond === 'used' ? [] : keepaSearch(env, q).then((l) => l.map((x) => ({ ...x, source: 'amazon', condition: 'new' })))),
     ebay: () => ebaySearch(env, q, cond),
   };
@@ -537,11 +404,11 @@ function parseCars(html) {
           title: [v.make, v.model, v.modelVersionInput].filter(Boolean).join(' '),
           price,
           km: num(t.mileage) ?? num(v.mileageInKm),
-          reg: t.firstRegistration || v.firstRegistration || null,
+          reg: (t.firstRegistration || v.firstRegistration || '').replace(/^new$/i, 'neu') || null,
           fuel: v.fuel || null,
           power: v.power || null,
           offer: v.offerType || l.offerType || null,
-          seller: l.seller?.companyName || (l.seller?.type === 'Private' ? 'Privat' : l.seller?.type) || null,
+          seller: l.seller?.companyName || (/private/i.test(l.seller?.type || '') ? 'Privat' : l.seller?.type) || null,
           place: [l.location?.zip, l.location?.city].filter(Boolean).join(' '),
           img: Array.isArray(l.images) ? l.images[0] : null,
           url: l.url ? AS24 + l.url : null,
@@ -589,9 +456,12 @@ async function carSearch(p) {
   const first = carSearchUrl(p, 1);
   const all = [];
   let total = 0;
+  const isNew = p.get('kind') === 'new';
   for (let i = 1; i <= pages; i++) {
     const html = await getHtml(carSearchUrl(p, i));
     const r = parseCars(html);
+    // Anzeigen-Plätze zeigen teils Fahrzeuge der anderen Art – nach Angebotsart nachfiltern
+    r.listings = r.listings.filter((l) => !l.offer || (isNew ? ['N', 'S'].includes(l.offer) : !['N', 'S'].includes(l.offer)));
     if (i === 1) total = r.total;
     for (const l of r.listings) if (!all.some((x) => x.id === l.id)) all.push(l);
     if (r.listings.length < 15 || all.length >= total) break;

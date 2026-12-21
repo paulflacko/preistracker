@@ -1,5 +1,5 @@
 // Speichert nur die App-Oberfläche, damit sie schnell startet. Preise kommen immer frisch aus dem Netz.
-const CACHE = 'preistracker-v2';
+const CACHE = 'preistracker-v3';
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'config.js', 'manifest.json', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
