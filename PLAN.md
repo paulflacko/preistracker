@@ -29,7 +29,6 @@ Ablauf: App → Worker → Quelle. Für die eigenen Verläufe liest die App `dat
 
 | Bereich | Quelle | Was sie liefert | Einschränkung |
 |---|---|---|---|
-| Produkte | Geizhals (inoffiziell) | Suche, Angebote aller Händler inkl. Amazon, Preisverlauf bis 5 Jahre | keine offizielle Schnittstelle, Layoutänderungen möglich |
 | Gebraucht + Neu | eBay Browse API (offiziell) | Sofort-Kaufen-Angebote mit Zustand, Preis, Versand | kostenloser Entwicklerzugang, kein Verlauf je Angebot (nur eigene Aufzeichnung) |
 | Amazon | Keepa API | Amazon- und Drittanbieter-Preisverlauf | kostenpflichtiger Schlüssel |
 | Beliebige Shops | Produktseite (schema.org-Preis) | aktueller Preis | manche Shops blockieren, Verlauf nur durch eigene Aufzeichnung |
@@ -37,16 +36,16 @@ Ablauf: App → Worker → Quelle. Für die eigenen Verläufe liest die App `dat
 | Autos | AutoScout24 (inoffiziell) | Inserate mit Preis, km, Erstzulassung; Gebraucht und Neu getrennt | keine offizielle Schnittstelle |
 | Eigene Daten | GitHub Action | tägliche Werte für alle beobachteten Einträge | Verlauf beginnt mit dem Tag der Aufnahme |
 
-Bewusst nicht eingebunden: mobile.de und Kleinanzeigen (sperren automatische Abfragen, keine offene Schnittstelle), idealo und billiger.de (keine Schnittstelle), Google Flights (keine Schnittstelle). Grundsatz: neue Quellen nur über offizielle Schnittstellen oder Seiten, die automatische Abfragen nicht sperren.
+Bewusst nicht eingebunden: Geizhals (Live-Test 21.12.: Bot-Prüfseite, sperrt automatische Abfragen – nur noch als Link zum Selbst-Ansehen), mobile.de und Kleinanzeigen (sperren automatische Abfragen, keine offene Schnittstelle), idealo und billiger.de (keine Schnittstelle), Google Flights (keine Schnittstelle). Grundsatz: neue Quellen nur über offizielle Schnittstellen oder Seiten, die automatische Abfragen nicht sperren.
 
 ## 4. Funktionen
 
 ### 4.1 Produkte
-- Mehrquellen-Suche mit Schaltern: Geizhals, Amazon (Keepa), eBay – einzeln an- und abwählbar; Zustand Neu / Gebraucht / Beides
+- Mehrquellen-Suche mit Schaltern: eBay, Amazon (Keepa) – einzeln an- und abwählbar; Zustand Neu / Gebraucht / Beides
 - Ergebnisse nach Quelle gruppiert, günstigstes Angebot über alle Quellen hervorgehoben; nicht eingerichtete Quellen ausgegraut
 - Alternativ: Shop-Link einfügen
-- Variantengruppen (z. B. „GIGABYTE RTX 5080“) aufklappbar
-- Produktansicht: aktueller Bestpreis, Händlerliste mit Links, Preisverlauf mit Zeiträumen 30 T / 3 M / 6 M / 1 J / Alles
+- Links „Selbst vergleichen“ zu Geizhals und idealo (deren Verläufe im Browser ansehen)
+- Produktansicht: aktueller Preis, Preisverlauf (Keepa bzw. eigene Aufzeichnung) mit Zeiträumen 30 T / 3 M / 6 M / 1 J / Alles
 - Statistik: Tiefst-, Höchst- und Durchschnittspreis mit Datum, Veränderung im Zeitraum, Einordnung („Tiefstpreis“, „über Durchschnitt“ …)
 
 ### 4.2 Flüge (eigener Bereich)
@@ -72,7 +71,7 @@ Bewusst nicht eingebunden: mobile.de und Kleinanzeigen (sperren automatische Abf
 
 ## 5. Datenmodell
 
-- Schlüssel je Eintrag: `g-<GeizhalsID>`, `k-<ASIN>`, `u-<Hash der URL>`, `f-<Hash der Flugsuche>`, `a-<Hash der Autosuche>`
+- Schlüssel je Eintrag: `e-<Hash der eBay-ID>`, `k-<ASIN>`, `u-<Hash der URL>`, `f-<Hash der Flugsuche>`, `a-<Hash der Autosuche>`
 - `data/tracked.json`: Liste `{key, source, id, name, target}` – wird von der App über den Worker gepflegt
 - `data/history/<key>.json`: `{key, name, source, points: [[Datum, Preis, …Zusatz]]}`; Autos: `[Datum, günstigstes, Median, Anzahl]`
 - `data/alerts.json`: schon gemeldete Alarme (damit nicht jeden Tag ein neues Issue entsteht)
@@ -102,8 +101,10 @@ Bewusst nicht eingebunden: mobile.de und Kleinanzeigen (sperren automatische Abf
 - [ ] Watch auf das Repo in der GitHub-App (für Alarm-Pushs)
 
 ### Phase 3 – Live-Test und Feinschliff
-- [ ] Geizhals-Suche, Produktseite und Verlauf gegen echte Seiten prüfen, Auslese-Logik ggf. anpassen
-- [ ] AutoScout24: Marken-/Modellschreibweisen prüfen, Alias-Liste erweitern
+- [x] Live-Test per GitHub Actions (21.12.): AutoScout24 Gebraucht/Neu inkl. Filter ✓, Travelpayouts-Flughafensuche ✓, Geizhals ✗ (sperrt) → entfernt
+- [x] Neuwagen-Suche: Anzeigenplätze mit Gebrauchten werden herausgefiltert
+- [ ] eBay, Keepa und Flugpreise testen, sobald die Zugänge im Worker eingetragen sind
+- [ ] AutoScout24: weitere Marken-/Modellschreibweisen prüfen, Alias-Liste erweitern
 - [ ] Flüge: Monatsansicht und Flugnummernfilter mit echten Daten prüfen
 - [ ] Erste Aufzeichnung per „Run workflow“ starten und Daten im Repo prüfen
 - [ ] Eintrag in der Werkzeugübersicht `paulflacko.github.io`
@@ -121,7 +122,7 @@ Bewusst nicht eingebunden: mobile.de und Kleinanzeigen (sperren automatische Abf
 
 | Risiko | Auswirkung | Gegenmaßnahme |
 |---|---|---|
-| Geizhals/AutoScout24 ändern ihr Layout | Suche liefert nichts | Auslese-Logik mit Rückfallweg, Fehlermeldung in der App, schnelle Anpassung im Worker |
+| AutoScout24 ändert sein Layout | Suche liefert nichts | Auslese-Logik mit Rückfallweg, Fehlermeldung in der App, schnelle Anpassung im Worker |
 | Quellen sperren Cloudflare-Adressen | Abfragen schlagen fehl | Cache, wenige Anfragen; Ausweichen auf Homeserver |
 | Nutzungsbedingungen der Portale | Zugang kann entzogen werden | nur privater Gebrauch, sparsame Abfragen, keine Weitergabe der Daten |
 | Travelpayouts-Preise sind Cache-Werte | Preis beim Buchen anders | Hinweis in der App, Link zur echten Suche |
