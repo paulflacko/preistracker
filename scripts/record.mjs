@@ -5,6 +5,14 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const today = new Date().toISOString().slice(0, 10);
+if (!process.env.WORKER_URL) {
+  try {
+    const m = (await readFile('config.js', 'utf8')).match(/WORKER_URL:\s*'([^']+)'/);
+    if (m && !m[1].includes('DEIN-NAME')) process.env.WORKER_URL = m[1];
+  } catch {
+    /* ohne Worker werden Autos und eBay übersprungen */
+  }
+}
 
 async function readJson(path, fallback) {
   try {

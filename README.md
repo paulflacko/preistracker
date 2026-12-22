@@ -23,43 +23,41 @@ Der Worker ist nötig, weil Browser fremde Schnittstellen nicht direkt abfragen 
 
 ## Einrichten
 
-### 1. GitHub Pages
-Repo → **Settings → Pages → Source: GitHub Actions**. Danach läuft die App unter
-`https://paulflacko.github.io/preistracker/`.
+Alle Zugänge stehen an **einer Stelle**: als GitHub-Secrets im Repo. Den Rest erledigt der Workflow **„Einrichten (Worker + App)“** –
+er legt den Cloudflare Worker an, überträgt die Schlüssel, trägt die Worker-Adresse in die App ein, veröffentlicht die Seite
+und prüft jede Quelle.
 
-### 2. Cloudflare Worker (kostenlos)
-1. Auf [dash.cloudflare.com](https://dash.cloudflare.com) anmelden → **Workers & Pages → Create → Worker**, Name `preistracker`.
-2. **Edit code** → Inhalt von `worker/worker.js` einfügen → **Deploy**.
-   (Alternativ im Ordner `worker/`: `npx wrangler deploy`)
-3. **Settings → Variables and Secrets**:
+### 1. Zugänge besorgen
 
-| Name | Art | Wert | Pflicht? |
-|---|---|---|---|
-| `ALLOWED_ORIGIN` | Text | `https://paulflacko.github.io` | ja |
-| `TRAVELPAYOUTS_TOKEN` | Secret | API-Token von [travelpayouts.com](https://www.travelpayouts.com) (kostenlos, unter *Profil → API token*) | für Flüge |
-| `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` | Secret | „Production“-Keyset von [developer.ebay.com](https://developer.ebay.com) (kostenlos, *Application Keys*) | für eBay |
-| `KEEPA_KEY` | Secret | API-Schlüssel von [keepa.com](https://keepa.com/#!api) (kostenpflichtig) | für Amazon-Suche |
-| `APP_KEY` | Secret | ein selbst ausgedachtes langes Passwort | für „Täglich aufzeichnen“ |
-| `GH_TOKEN` | Secret | GitHub *Fine-grained token*, nur für dieses Repo, Recht **Contents: Read and write** | für „Täglich aufzeichnen“ |
-| `GH_REPO` | Text | `paulflacko/preistracker` | für „Täglich aufzeichnen“ |
+| Secret | Woher | Pflicht? |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | [dash.cloudflare.com](https://dash.cloudflare.com) → Profil → *API Tokens* → *Create Token* → Vorlage **„Edit Cloudflare Workers“** | ja |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare-Dashboard → *Workers & Pages* → rechts „Account ID“ | ja |
+| `TRAVELPAYOUTS_TOKEN` | [travelpayouts.com](https://www.travelpayouts.com) (kostenlos) → *Profil → API token* | für Flüge |
+| `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` | [developer.ebay.com](https://developer.ebay.com) (kostenlos) → *Application Keys* → **Production**-Keyset (App ID = Client ID, Cert ID = Client Secret) | für die Produktsuche |
+| `APP_KEY` | selbst ausgedacht, langes Passwort – schützt „Täglich aufzeichnen“ | für Aufzeichnung |
+| `GH_TOKEN` | GitHub → *Settings → Developer settings → Fine-grained tokens*, nur Repo `preistracker`, Rechte **Contents**, **Pages** und **Administration** jeweils *Read and write* | für Aufzeichnung + schaltet Pages automatisch ein |
+| `KEEPA_KEY` | [keepa.com](https://keepa.com/#!api) (kostenpflichtig) | optional, Amazon-Verläufe |
 
-4. Die Worker-Adresse (z. B. `https://preistracker.DEINNAME.workers.dev`) in `config.js` eintragen **oder** in der App unter ⚙︎ Einstellungen.
+Neues Cloudflare-Konto? Einmal *Workers & Pages* öffnen und eine **workers.dev-Subdomain** wählen.
 
-### 3. Tägliche Aufzeichnung (GitHub Actions)
-Repo → **Settings → Secrets and variables → Actions** → `TRAVELPAYOUTS_TOKEN` und optional `KEEPA_KEY` anlegen.
-Für die Auto-Aufzeichnung zusätzlich unter *Variables* die Variable `WORKER_URL` mit der Worker-Adresse anlegen.
-Die Action „Preise aufzeichnen“ läuft jeden Morgen und lässt sich unter *Actions* auch von Hand starten.
+### 2. Secrets eintragen
+Repo → **Settings → Secrets and variables → Actions → New repository secret** – jeden Eintrag aus der Tabelle anlegen.
 
-In der App tippst du bei einem Produkt oder Flug auf **„○ Täglich aufzeichnen“** – der Eintrag landet in `data/tracked.json`.
-Beim ersten Mal unter ⚙︎ Einstellungen den `APP_KEY` eintragen.
+### 3. Einrichten starten
+Repo → **Actions → „Einrichten (Worker + App)“ → Run workflow**. Nach 1–2 Minuten steht in der Zusammenfassung des Laufs, welche
+Quellen funktionieren (auch gespeichert in `data/setup-check.json`). Bei neuen oder geänderten Schlüsseln einfach erneut starten.
 
-### 4. Preisalarm aufs Handy
-- **In der App:** Wunschpreis setzen. Beim Öffnen prüft die App die Preise und zeigt erreichte Alarme (optional als Benachrichtigung).
-- **Auch wenn die App zu ist:** Für aufgezeichnete Einträge öffnet die Action ein GitHub-Issue „Preisalarm: …“. Mit der GitHub-App und
-  *Watch → All Activity* auf dieses Repo kommt das als Push-Benachrichtigung bzw. E-Mail.
+Ohne `GH_TOKEN` einmal von Hand: *Settings → Pages → Source: GitHub Actions*.
 
-### 5. Auf dem Tablet installieren
-Seite im Browser öffnen → **Teilen → Zum Home-Bildschirm** (iPad) bzw. **⋮ → App installieren** (Android).
+### 4. Auf dem Tablet
+`https://paulflacko.github.io/preistracker/` öffnen → **Teilen → Zum Home-Bildschirm**. Unter ⚙︎ den `APP_KEY` eintragen,
+damit „Täglich aufzeichnen“ funktioniert.
+
+### Preisalarm aufs Handy
+- **In der App:** Wunschpreis setzen; beim Öffnen werden die Preise geprüft (optional Browser-Benachrichtigung).
+- **Auch wenn die App zu ist:** Für aufgezeichnete Einträge legt die tägliche Action ein GitHub-Issue „Preisalarm: …“ an.
+  Mit der GitHub-App und *Watch → All Activity* auf dieses Repo kommt das als Push-Nachricht.
 
 ## Hinweise
 - **Geizhals und idealo** sperren automatische Abfragen (Live-Test 21.12.2026: Geizhals antwortet mit einer Bot-Prüfseite). Sie sind deshalb keine Datenquelle; die App verlinkt die Suche dort zum Selbst-Ansehen der Preisverläufe.

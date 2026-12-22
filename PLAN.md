@@ -88,16 +88,15 @@ Bewusst nicht eingebunden: Geizhals (Live-Test 21.12.: Bot-Prüfseite, sperrt au
 - [x] Test aller Ansichten mit nachgebauten Daten
 
 ### Phase 2 – Inbetriebnahme (To-dos für P)
-- [ ] Repo `preistracker` anlegen (öffentlich, leer) → Claude lädt den Code hoch
-- [ ] Settings → Pages → Source „GitHub Actions“
-- [ ] Cloudflare-Konto, Worker `preistracker` anlegen, `worker.js` einfügen
-- [ ] Worker-Variablen: `ALLOWED_ORIGIN`, `GH_REPO`; Secrets: `TRAVELPAYOUTS_TOKEN`, `APP_KEY`, `GH_TOKEN`, optional `KEEPA_KEY`
-- [ ] Travelpayouts-Konto anlegen und Token holen
-- [ ] Optional: eBay-Entwicklerkonto, Production-Keyset → `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` im Worker
-- [ ] GitHub Fine-grained Token (nur dieses Repo, Contents: Read and write)
-- [ ] Repo-Secrets für Actions: `TRAVELPAYOUTS_TOKEN`, optional `KEEPA_KEY`; Repo-Variable `WORKER_URL`
-- [ ] App öffnen, unter ⚙︎ Worker-Adresse und App-Schlüssel eintragen, Status prüfen
-- [ ] Auf dem Tablet zum Home-Bildschirm hinzufügen
+Alles läuft über GitHub-Secrets + Workflow „Einrichten (Worker + App)“ (Anleitung im README).
+- [x] Repo `preistracker` angelegt, Code hochgeladen
+- [x] Einrichten-Workflow: Worker veröffentlichen, Schlüssel übertragen, Adresse eintragen, Seite veröffentlichen, Quellen prüfen
+- [ ] Cloudflare-Konto + API-Token (Vorlage „Edit Cloudflare Workers“) + Account ID, workers.dev-Subdomain wählen
+- [ ] Travelpayouts-Token (kostenlos)
+- [ ] eBay-Entwicklerkonto, Production-Keyset (kostenlos)
+- [ ] `APP_KEY` ausdenken, GitHub Fine-grained Token (Contents, Pages, Administration)
+- [ ] Alle als Repo-Secrets eintragen → „Einrichten“ starten → Ergebnis in `data/setup-check.json`
+- [ ] App auf dem Tablet zum Home-Bildschirm hinzufügen, unter ⚙︎ `APP_KEY` eintragen
 - [ ] Watch auf das Repo in der GitHub-App (für Alarm-Pushs)
 
 ### Phase 3 – Live-Test und Feinschliff
